@@ -440,5 +440,23 @@ renderObject=function(data,parent){
   search.oninput=draw;draw();return;
  }return stockListRender(data,parent);
 };
+
+// Notification actions use the existing per-user receipt RPC.
+const notificationRenderBase=renderObject;
+renderObject=function(data,parent){
+ if($('content').querySelector('h1')?.textContent!=='Bildirimler'||!Array.isArray(data))return notificationRenderBase(data,parent);
+ const rows=data.filter(n=>n&&typeof n.notification_key==='string');
+ const toolbar=el('div',undefined,'actions'),msg=el('p','','muted'),list=el('div');parent.append(toolbar,msg,list);
+ toolbar.style.cssText='display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px';
+ let busy=false;
+ async function act(items,action,question){if(busy||!items.length)return;if(question&&!confirm(question))return;busy=true;parent.querySelectorAll('button').forEach(b=>b.disabled=true);let done=0;try{for(const n of items){await rpc('burgu_update_notification',{p_notification_key:n.notification_key,p_action:action});done++}if(parent.isConnected)await page('Bildirimler')}catch(e){msg.textContent=done+' işlem tamamlandı. Hata: '+e.message;msg.className='error';if(parent.isConnected){const refresh=el('button','Listeyi yenile');refresh.onclick=()=>page('Bildirimler');parent.append(refresh)}}finally{busy=false}}
+ function button(target,label,items,action,question){const b=el('button',label);b.type='button';b.disabled=!items.length;b.onclick=()=>act(items,action,question);target.append(b)}
+ button(toolbar,'Tümünü okundu yap',rows.filter(n=>!n.is_read),'read');
+ button(toolbar,'Okunanları temizle',rows.filter(n=>n.is_read),'dismiss','Okunan bildirimler temizlensin mi?');
+ button(toolbar,'Tümünü temizle',rows,'dismiss','Tüm bildirimler temizlensin mi? Muhasebe kayıtları etkilenmez.');
+ const types={payment:'Ödeme',collection:'Tahsilat',stock:'Kritik stok',order:'Sipariş',master:'Usta işi',production:'Üretim',instrument:'Çek / senet'};
+ if(!rows.length)list.append(el('p','Yeni bildirim yok.','empty'));
+ for(const n of rows){const card=el('div',undefined,'card');card.style.cssText='margin-bottom:10px;overflow-wrap:anywhere';card.append(el('h3',String(n.title||'Bildirim')),el('p',(types[n.notification_type]||'Bildirim')+' • '+(n.is_read?'Okundu':'Yeni'),'muted'),el('p',String(n.description||'')));if(n.event_date)card.append(el('p','Vade: '+formatValue('date',n.event_date)));if(n.amount!=null)card.append(el('p',money(n.amount)));if(n.days_until_due!=null&&n.days_until_due<0)card.append(el('p','Vadesi geçmiş','error'));const bar=el('div');bar.style.cssText='display:flex;flex-wrap:wrap;gap:8px';card.append(bar);if(!n.is_read)button(bar,'Okundu yap',[n],'read');button(bar,'Temizle',[n],'dismiss');list.append(card)}
+};
 $('loginForm').onsubmit=async e=>{e.preventDefault();$('loginBtn').disabled=true;$('loginError').textContent='';try{const {error}=await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error)throw error;$('password').value='';await enter()}catch(e){await db.auth.signOut();$('loginError').textContent=e.message}finally{$('loginBtn').disabled=false}};$('logout').onclick=async()=>{mobileMenu(false);await db.auth.signOut();generation++;profile=null;$('content').replaceChildren();$('app').hidden=true;$('login').hidden=false};$('mobile').onclick=()=>mobileMenu(!$('sidebar').classList.contains('open'));db.auth.getSession().then(async({data})=>{if(data.session)try{await enter()}catch(e){await db.auth.signOut();$('loginError').textContent=e.message}});
 </script><script>document.querySelectorAll(".sey-year").forEach(e=>e.textContent=new Date().getFullYear());</script></body></html>
